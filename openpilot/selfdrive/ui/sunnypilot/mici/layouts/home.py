@@ -103,7 +103,7 @@ class MiciHomeLayoutSP(MiciHomeLayout):
     text_size = measure_text_cached(self._voltage_font, text, VOLTAGE_FONT_SIZE)
     pill_w = text_size.x + VOLTAGE_PAD_X * 2
     pill_h = text_size.y + VOLTAGE_PAD_Y * 2
-
+    
     # コミットハッシュ行（バージョン2行目）の右端に配置
     x = self.rect.x + self.rect.width - pill_w - HOME_PADDING
     y = self.rect.y + self._openpilot_label.font_size + self._date_label.font_size + 7 - VOLTAGE_PAD_Y
