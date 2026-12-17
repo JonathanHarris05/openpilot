@@ -16,10 +16,10 @@ VOLTAGE_OFFSET = 0.2         # 補正オフセット (V)
 VOLTAGE_DECIMALS = 1         # 小数桁数 (1なら "14.2V"、2なら "14.23V")
 VOLTAGE_WARN_LOW = 12.5      # これ未満で黄色 (V)
 VOLTAGE_CRIT_LOW = 12.0      # これ未満で赤色 (V)
-VOLTAGE_FONT_SIZE = 28       # 文字サイズ
+VOLTAGE_FONT_SIZE = 38       # 文字サイズ
 VOLTAGE_MARGIN_X = 14        # 右端からの余白 (px)
 VOLTAGE_MARGIN_Y = 14        # 上端からの余白 (px)
-VOLTAGE_PAD_X = 10           # バッジ内側の左右余白 (px)
+VOLTAGE_PAD_X = 12           # バッジ内側の左右余白 (px)
 VOLTAGE_PAD_Y = 5            # バッジ内側の上下余白 (px)
 
 VOLTAGE_BG_COLOR = rl.Color(0, 0, 0, 150)             # 半透明ブラック背景
