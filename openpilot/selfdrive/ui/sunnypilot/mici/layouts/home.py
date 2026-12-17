@@ -25,9 +25,9 @@ VOLTAGE_OFFSET = 0.2         # 補正オフセット (V)
 VOLTAGE_DECIMALS = 1         # 小数桁数 (1なら "12.4V"、2なら "12.42V")
 VOLTAGE_WARN_LOW = 12.5      # これ未満で黄色 (V)
 VOLTAGE_CRIT_LOW = 12.0      # これ未満で赤色 (V)
-VOLTAGE_FONT_SIZE = 32       # 文字サイズ
-VOLTAGE_PAD_X = 10           # バッジ内側の左右余白 (px)
-VOLTAGE_PAD_Y = 4            # バッジ内側の上下余白 (px)
+VOLTAGE_FONT_SIZE = 44       # 文字サイズ
+VOLTAGE_PAD_X = 12           # バッジ内側の左右余白 (px)
+VOLTAGE_PAD_Y = 3            # バッジ内側の上下余白 (px)
 
 VOLTAGE_BG_COLOR = rl.Color(36, 36, 36, 220)          # 黒背景に馴染むダークグレーバッジ
 VOLTAGE_COLOR_OK = rl.Color(255, 255, 255, 240)       # 12.5V以上: 白
