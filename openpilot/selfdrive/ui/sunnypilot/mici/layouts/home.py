@@ -104,9 +104,12 @@ class MiciHomeLayoutSP(MiciHomeLayout):
     pill_w = text_size.x + VOLTAGE_PAD_X * 2
     pill_h = text_size.y + VOLTAGE_PAD_Y * 2
     
-    # コミットハッシュ行（バージョン2行目）の右端に配置
+    # バージョン1行目(ge-hudなど)の下端と、アラートバッジ(高さ52px)の上端のあいだに収める
     x = self.rect.x + self.rect.width - pill_w - HOME_PADDING
-    y = self.rect.y + self._openpilot_label.font_size + self._date_label.font_size + 7 - VOLTAGE_PAD_Y
+    safe_top = self.rect.y + self._openpilot_label.font_size + self._date_label.font_size + 7
+    safe_bottom = self.rect.y + self.rect.height - self._alerts_pill.rect.height - 4
+    y = safe_top + max(0, (safe_bottom - safe_top - pill_h) / 2)
+
 
     pill_rect = rl.Rectangle(x, y, pill_w, pill_h)
     rl.draw_rectangle_rounded(pill_rect, 0.4, 8, VOLTAGE_BG_COLOR)
