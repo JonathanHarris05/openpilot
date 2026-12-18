@@ -50,7 +50,7 @@ COOLANT_COLOR_WARN = rl.Color(255, 210, 0, 255)       # 96〜104℃: 黄
 COOLANT_COLOR_CRIT = rl.Color(255, 65, 65, 255)       # 105℃以上: 赤
 COOLANT_COLOR_NA = rl.Color(170, 170, 170, 200)       # 未受信時: グレー
 
-# ホーム画面（ZoomPilotロゴ画面）のレイアウト設定
+# ホーム画面（ZoomPilotロゴ画面）のレイアウト設定（今回はそのまま維持）
 HOME_VOLTAGE_FONT_SIZE = 44
 HOME_COOLANT_FONT_SIZE = 40
 HOME_VOLTAGE_MARGIN_X = 8
@@ -61,17 +61,20 @@ HOME_COOLANT_PAD_X = 10
 HOME_COOLANT_PAD_Y = 3
 HOME_BADGE_BG_COLOR = rl.Color(36, 36, 36, 220)
 
-# 走行中HUD（onroad画面）のレイアウト設定
-ONROAD_VOLTAGE_FONT_SIZE = 38
-ONROAD_COOLANT_FONT_SIZE = 34
-ONROAD_MARGIN_X = 14
-ONROAD_VOLTAGE_MARGIN_Y = 14
-ONROAD_BADGE_GAP_Y = 8       # 電圧バッジと水温バッジの縦間隔 (px)
-ONROAD_VOLTAGE_PAD_X = 12
-ONROAD_VOLTAGE_PAD_Y = 5
-ONROAD_COOLANT_PAD_X = 10
+# 走行中HUD（onroad画面）のレイアウト設定（上＝水温大・下＝電圧小）
+ONROAD_COOLANT_FONT_SIZE = 56    # 34 → 56 に拡大（もっとデカくするなら 64〜68）
+ONROAD_VOLTAGE_FONT_SIZE = 24    # 38 → 24 に縮小
+ONROAD_MARGIN_X = 12             # 右端からの余白 (px)
+ONROAD_TOP_MARGIN_Y = 12         # 上端からの余白 (px)
+ONROAD_BADGE_GAP_Y = 6           # 水温バッジと電圧バッジの縦間隔 (px)
+ONROAD_COOLANT_PAD_X = 14
 ONROAD_COOLANT_PAD_Y = 4
-ONROAD_BADGE_BG_COLOR = rl.Color(0, 0, 0, 150)
+ONROAD_VOLTAGE_PAD_X = 8
+ONROAD_VOLTAGE_PAD_Y = 3
+ONROAD_COOLANT_TEXT_OFFSET_Y = 0 # バッジ内で文字が上下にズレて見えたら -2〜+2 で調整
+ONROAD_VOLTAGE_TEXT_OFFSET_Y = 0
+ONROAD_COOLANT_BG_COLOR = rl.Color(0, 0, 0, 150)  # 背景枠を消すなら最後の 150 を 0 に
+ONROAD_VOLTAGE_BG_COLOR = rl.Color(0, 0, 0, 150)
 
 
 class MyHud:
@@ -196,18 +199,20 @@ class MyHud:
     pad_x: int,
     pad_y: int,
     roundness: float = 0.4,
+    text_offset_y: float = 0.0,
   ) -> tuple[float, float]:
     font = self._get_font()
     text_size = measure_text_cached(font, text, font_size)
     pill_w = text_size.x + pad_x * 2
     pill_h = text_size.y + pad_y * 2
 
-    pill_rect = rl.Rectangle(x, y, pill_w, pill_h)
-    rl.draw_rectangle_rounded(pill_rect, roundness, 8, bg_color)
+    if bg_color.a > 0:
+      pill_rect = rl.Rectangle(x, y, pill_w, pill_h)
+      rl.draw_rectangle_rounded(pill_rect, roundness, 8, bg_color)
     rl.draw_text_ex(
       font,
       text,
-      rl.Vector2(x + pad_x, y + pad_y),
+      rl.Vector2(x + pad_x, y + pad_y + text_offset_y),
       font_size,
       0,
       color,
@@ -258,38 +263,43 @@ class MyHud:
 
   def render_onroad(self, rect: rl.Rectangle) -> float:
     self.update()
-    v_text, v_color = self._format_voltage()
     c_text, c_color = self._format_coolant()
+    v_text, v_color = self._format_voltage()
 
-    v_w, _ = self._measure_badge(v_text, ONROAD_VOLTAGE_FONT_SIZE, ONROAD_VOLTAGE_PAD_X, ONROAD_VOLTAGE_PAD_Y)
-    v_x = rect.x + rect.width - v_w - ONROAD_MARGIN_X
-    v_y = rect.y + ONROAD_VOLTAGE_MARGIN_Y
-    _, v_h = self._draw_badge(
-      v_text,
-      v_color,
-      ONROAD_VOLTAGE_FONT_SIZE,
-      ONROAD_BADGE_BG_COLOR,
-      v_x,
-      v_y,
-      ONROAD_VOLTAGE_PAD_X,
-      ONROAD_VOLTAGE_PAD_Y,
-    )
-
+    # 上段: 水温（大）
     c_w, _ = self._measure_badge(c_text, ONROAD_COOLANT_FONT_SIZE, ONROAD_COOLANT_PAD_X, ONROAD_COOLANT_PAD_Y)
     c_x = rect.x + rect.width - c_w - ONROAD_MARGIN_X
-    c_y = v_y + v_h + ONROAD_BADGE_GAP_Y
+    c_y = rect.y + ONROAD_TOP_MARGIN_Y
     _, c_h = self._draw_badge(
       c_text,
       c_color,
       ONROAD_COOLANT_FONT_SIZE,
-      ONROAD_BADGE_BG_COLOR,
+      ONROAD_COOLANT_BG_COLOR,
       c_x,
       c_y,
       ONROAD_COOLANT_PAD_X,
       ONROAD_COOLANT_PAD_Y,
+      roundness=0.35,
+      text_offset_y=ONROAD_COOLANT_TEXT_OFFSET_Y,
     )
-    # 一番下のバッジの下端Y座標を返す（将来、さらに下に並べるため）
-    return c_y + c_h
+
+    # 下段: 12V電圧（小）
+    v_w, _ = self._measure_badge(v_text, ONROAD_VOLTAGE_FONT_SIZE, ONROAD_VOLTAGE_PAD_X, ONROAD_VOLTAGE_PAD_Y)
+    v_x = rect.x + rect.width - v_w - ONROAD_MARGIN_X
+    v_y = c_y + c_h + ONROAD_BADGE_GAP_Y
+    _, v_h = self._draw_badge(
+      v_text,
+      v_color,
+      ONROAD_VOLTAGE_FONT_SIZE,
+      ONROAD_VOLTAGE_BG_COLOR,
+      v_x,
+      v_y,
+      ONROAD_VOLTAGE_PAD_X,
+      ONROAD_VOLTAGE_PAD_Y,
+      roundness=0.4,
+      text_offset_y=ONROAD_VOLTAGE_TEXT_OFFSET_Y,
+    )
+    return v_y + v_h
 
 
 my_hud = MyHud()
