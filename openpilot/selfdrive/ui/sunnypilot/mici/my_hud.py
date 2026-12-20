@@ -32,7 +32,7 @@ VOLTAGE_COLOR_NA = rl.Color(170, 170, 170, 200)       # 未受信時: グレー
 COOLANT_CAN_BUS = 0          # Bus 0 のみ参照（Bus 130 などのリターン重複を除外）
 COOLANT_CAN_ID = 0x3B9       # 10進数 953
 COOLANT_BYTE_INDEX = 5       # dat[5] (0始まりで6バイト目)
-COOLANT_SIGNED = True        # True: 符号付きint8（氷点下対応）。未受信で0xFFが来て-1℃になるならFalseへ
+COOLANT_SIGNED = True        # True: 符号付きint8（氷点下対応）
 COOLANT_MIN_VALID_C = -40    # 異常値ガード下限 (℃)
 COOLANT_MAX_VALID_C = 127    # 異常値ガード上限 (℃)
 COOLANT_STALE_SEC = 5.0      # 何秒間更新がなければ "--°C" に戻すか
@@ -50,31 +50,78 @@ COOLANT_COLOR_WARN = rl.Color(255, 210, 0, 255)       # 96〜104℃: 黄
 COOLANT_COLOR_CRIT = rl.Color(255, 65, 65, 255)       # 105℃以上: 赤
 COOLANT_COLOR_NA = rl.Color(170, 170, 170, 200)       # 未受信時: グレー
 
-# ホーム画面（ZoomPilotロゴ画面）のレイアウト設定（今回はそのまま維持）
-HOME_VOLTAGE_FONT_SIZE = 44
-HOME_COOLANT_FONT_SIZE = 40
-HOME_VOLTAGE_MARGIN_X = 8
-HOME_BADGE_GAP_X = 10        # 水温バッジと電圧バッジの横間隔 (px)
-HOME_VOLTAGE_PAD_X = 12
-HOME_VOLTAGE_PAD_Y = 3
+# ==============================================================================
+# HV バッテリー温度表示の共通設定（Bus 0 / 0x3CB byte[4], byte[5]は吸気温度）
+# ==============================================================================
+HV_BATT_CAN_BUS = 0          # Bus 0 のみ参照
+HV_BATT_CAN_ID = 0x3CB       # 10進数 971 (7バイト, 約10Hz)
+HV_BATT_BYTE_INDEX = 4       # dat[4]: HVバッテリー温度 (dat[5]は吸気温度)
+HV_BATT_SIGNED = True        # True: 符号付きint8（氷点下対応）
+HV_BATT_CHECK_CHECKSUM = True  # 7バイトフレーム末尾のトヨタ標準チェックサムを検証
+HV_BATT_MIN_VALID_C = -40    # 異常値ガード下限 (℃)
+HV_BATT_MAX_VALID_C = 100    # 異常値ガード上限 (℃)
+HV_BATT_STALE_SEC = 5.0      # 何秒間更新がなければ "--°C" に戻すか
+HV_BATT_PREFIX = "HV "       # もっと短くするなら "B " に変更
+HV_BATT_UNIT = "°C"
+
+HV_BATT_VERY_COLD_MAX = 5    # 5℃未満: 青（極低温・回生/出力制限大）
+HV_BATT_COLD_MAX = 15        # 5〜14℃: シアン（冷間・CCL制限が出やすい）
+HV_BATT_OK_HIGH = 35         # 15〜35℃: 緑（リチウムイオン最適ゾーン）
+HV_BATT_WARN_HIGH = 44       # 36〜44℃: 黄、45℃以上: 赤
+
+HV_BATT_COLOR_VERY_COLD = rl.Color(95, 150, 255, 255) # 5℃未満: 青
+HV_BATT_COLOR_COLD = rl.Color(90, 200, 255, 255)      # 5〜14℃: シアン
+HV_BATT_COLOR_OK = rl.Color(75, 235, 130, 255)        # 15〜35℃: 緑
+HV_BATT_COLOR_WARN = rl.Color(255, 210, 0, 255)       # 36〜44℃: 黄
+HV_BATT_COLOR_CRIT = rl.Color(255, 65, 65, 255)       # 45℃以上: 赤
+HV_BATT_COLOR_NA = rl.Color(170, 170, 170, 200)       # 未受信時: グレー
+
+# ==============================================================================
+# ホーム画面（ZoomPilotロゴ画面）のレイアウト設定
+# ==============================================================================
+HOME_SHOW_HV_BATT = True     # ホーム画面にもHV温度を出す (Falseで非表示)
+HOME_COOLANT_FONT_SIZE = 38
+HOME_HV_BATT_FONT_SIZE = 32
+HOME_VOLTAGE_FONT_SIZE = 34
+HOME_MARGIN_X = 8
+HOME_BADGE_GAP_X = 8
 HOME_COOLANT_PAD_X = 10
 HOME_COOLANT_PAD_Y = 3
+HOME_HV_BATT_PAD_X = 9
+HOME_HV_BATT_PAD_Y = 3
+HOME_VOLTAGE_PAD_X = 10
+HOME_VOLTAGE_PAD_Y = 3
 HOME_BADGE_BG_COLOR = rl.Color(36, 36, 36, 220)
 
-# 走行中HUD（onroad画面）のレイアウト設定（上＝水温大・下＝電圧小）
-ONROAD_COOLANT_FONT_SIZE = 56    # 34 → 56 に拡大（もっとデカくするなら 64〜68）
-ONROAD_VOLTAGE_FONT_SIZE = 24    # 38 → 24 に縮小
+# ==============================================================================
+# 走行中HUD（onroad画面）のレイアウト設定
+# ==============================================================================
+# "row"   : 上＝水温(大) ／ 下＝左に電圧(小)・右にHV温度を横並び（縦幅コンパクト・おすすめ）
+# "stack" : 上＝水温(大) ／ 中＝HV温度 ／ 下＝電圧(小) の縦3段スタック
+ONROAD_SUB_LAYOUT = "row"
+
+ONROAD_COOLANT_FONT_SIZE = 62    # 56 → 62 に少し拡大（さらに大きくするなら 64〜68）
+ONROAD_HV_BATT_FONT_SIZE = 28    # バッテリー温度（中サイズ）
+ONROAD_VOLTAGE_FONT_SIZE = 20    # 12V電圧（控えめな小サイズ）
 ONROAD_MARGIN_X = 12             # 右端からの余白 (px)
-ONROAD_TOP_MARGIN_Y = 12         # 上端からの余白 (px)
-ONROAD_BADGE_GAP_Y = 6           # 水温バッジと電圧バッジの縦間隔 (px)
+ONROAD_TOP_MARGIN_Y = 10         # 上端からの余白 (px)
+ONROAD_BADGE_GAP_Y = 6           # 上下のバッジ間隔 (px)
+ONROAD_SUB_GAP_X = 6             # "row" 時の電圧とHV温度の横間隔 (px)
+
 ONROAD_COOLANT_PAD_X = 14
-ONROAD_COOLANT_PAD_Y = 4
-ONROAD_VOLTAGE_PAD_X = 8
-ONROAD_VOLTAGE_PAD_Y = 3
-ONROAD_COOLANT_TEXT_OFFSET_Y = 0 # バッジ内で文字が上下にズレて見えたら -2〜+2 で調整
+ONROAD_COOLANT_PAD_Y = 3
+ONROAD_HV_BATT_PAD_X = 10
+ONROAD_HV_BATT_PAD_Y = 3
+ONROAD_VOLTAGE_PAD_X = 7
+ONROAD_VOLTAGE_PAD_Y = 2
+
+ONROAD_COOLANT_TEXT_OFFSET_Y = 0 # 文字の上下位置微調整 (-2〜+2)
+ONROAD_HV_BATT_TEXT_OFFSET_Y = 0
 ONROAD_VOLTAGE_TEXT_OFFSET_Y = 0
+
 ONROAD_COOLANT_BG_COLOR = rl.Color(0, 0, 0, 150)  # 背景枠を消すなら最後の 150 を 0 に
-ONROAD_VOLTAGE_BG_COLOR = rl.Color(0, 0, 0, 150)
+ONROAD_HV_BATT_BG_COLOR = rl.Color(0, 0, 0, 150)
+ONROAD_VOLTAGE_BG_COLOR = rl.Color(0, 0, 0, 140)
 
 
 class MyHud:
@@ -85,6 +132,10 @@ class MyHud:
 
     self._coolant_c: float | None = None
     self._coolant_sample: tuple[float, float] | None = None  # (temp_c, monotonic_ts)
+
+    self._hv_batt_c: float | None = None
+    self._hv_batt_sample: tuple[float, float] | None = None  # (temp_c, monotonic_ts)
+
     self._can_lock = threading.Lock()
     self._can_thread_started = False
 
@@ -111,12 +162,22 @@ class MyHud:
           sock = messaging.sub_sock("can", conflate=False)
           messaging.drain_sock_raw(sock)
         for msg in messaging.drain_sock(sock):
+          now = time.monotonic()
           for c in msg.can:
             if c.src == COOLANT_CAN_BUS and c.address == COOLANT_CAN_ID and len(c.dat) > COOLANT_BYTE_INDEX:
               raw = c.dat[COOLANT_BYTE_INDEX]
               temp_c = (raw - 256) if (COOLANT_SIGNED and raw >= 128) else raw
               if COOLANT_MIN_VALID_C <= temp_c <= COOLANT_MAX_VALID_C:
-                self._coolant_sample = (float(temp_c), time.monotonic())
+                self._coolant_sample = (float(temp_c), now)
+            elif c.src == HV_BATT_CAN_BUS and c.address == HV_BATT_CAN_ID and len(c.dat) > HV_BATT_BYTE_INDEX:
+              if HV_BATT_CHECK_CHECKSUM and len(c.dat) == 7:
+                chk = (0x03 + 0xCB + 7 + sum(c.dat[:6])) & 0xFF
+                if chk != c.dat[6]:
+                  continue
+              raw = c.dat[HV_BATT_BYTE_INDEX]
+              temp_c = (raw - 256) if (HV_BATT_SIGNED and raw >= 128) else raw
+              if HV_BATT_MIN_VALID_C <= temp_c <= HV_BATT_MAX_VALID_C:
+                self._hv_batt_sample = (float(temp_c), now)
       except Exception:
         sock = None
         time.sleep(0.5)
@@ -146,9 +207,17 @@ class MyHud:
       return sample[0]
     return None
 
+  def _read_hv_batt_c(self) -> float | None:
+    self._start_can_worker()
+    sample = self._hv_batt_sample
+    if sample is not None and (time.monotonic() - sample[1]) <= HV_BATT_STALE_SEC:
+      return sample[0]
+    return None
+
   def update(self) -> None:
     self._voltage_v = self._read_voltage_v()
     self._coolant_c = self._read_coolant_c()
+    self._hv_batt_c = self._read_hv_batt_c()
 
   def _format_voltage(self) -> tuple[str, rl.Color]:
     if self._voltage_v is None:
@@ -181,6 +250,24 @@ class MyHud:
       color = COOLANT_COLOR_WARN
     else:
       color = COOLANT_COLOR_CRIT
+    return text, color
+
+  def _format_hv_batt(self) -> tuple[str, rl.Color]:
+    if self._hv_batt_c is None:
+      return f"{HV_BATT_PREFIX}--{HV_BATT_UNIT}", HV_BATT_COLOR_NA
+
+    display_c = round(self._hv_batt_c)
+    text = f"{HV_BATT_PREFIX}{display_c}{HV_BATT_UNIT}"
+    if display_c < HV_BATT_VERY_COLD_MAX:
+      color = HV_BATT_COLOR_VERY_COLD
+    elif display_c < HV_BATT_COLD_MAX:
+      color = HV_BATT_COLOR_COLD
+    elif display_c <= HV_BATT_OK_HIGH:
+      color = HV_BATT_COLOR_OK
+    elif display_c <= HV_BATT_WARN_HIGH:
+      color = HV_BATT_COLOR_WARN
+    else:
+      color = HV_BATT_COLOR_CRIT
     return text, color
 
   def _measure_badge(self, text: str, font_size: int, pad_x: int, pad_y: int) -> tuple[float, float]:
@@ -222,10 +309,8 @@ class MyHud:
   def render_home(self, home_layout) -> None:
     self.update()
     v_text, v_color = self._format_voltage()
+    b_text, b_color = self._format_hv_batt()
     c_text, c_color = self._format_coolant()
-
-    v_w, v_h = self._measure_badge(v_text, HOME_VOLTAGE_FONT_SIZE, HOME_VOLTAGE_PAD_X, HOME_VOLTAGE_PAD_Y)
-    c_w, c_h = self._measure_badge(c_text, HOME_COOLANT_FONT_SIZE, HOME_COOLANT_PAD_X, HOME_COOLANT_PAD_Y)
 
     rect = home_layout.rect
     title_size = home_layout._openpilot_label.font_size if hasattr(home_layout, "_openpilot_label") else 88
@@ -235,7 +320,11 @@ class MyHud:
     safe_top = rect.y + title_size + date_size + 7
     safe_bottom = rect.y + rect.height - alerts_h - 4
 
-    v_x = rect.x + rect.width - v_w - HOME_VOLTAGE_MARGIN_X
+    # 右から順に [水温] [HV温度] [12V電圧] と並べる
+    cur_right = rect.x + rect.width - HOME_MARGIN_X
+
+    v_w, v_h = self._measure_badge(v_text, HOME_VOLTAGE_FONT_SIZE, HOME_VOLTAGE_PAD_X, HOME_VOLTAGE_PAD_Y)
+    v_x = cur_right - v_w
     v_y = safe_top + max(0.0, (safe_bottom - safe_top - v_h) / 2)
     self._draw_badge(
       v_text,
@@ -247,8 +336,26 @@ class MyHud:
       HOME_VOLTAGE_PAD_X,
       HOME_VOLTAGE_PAD_Y,
     )
+    cur_right = v_x - HOME_BADGE_GAP_X
 
-    c_x = v_x - HOME_BADGE_GAP_X - c_w
+    if HOME_SHOW_HV_BATT:
+      b_w, b_h = self._measure_badge(b_text, HOME_HV_BATT_FONT_SIZE, HOME_HV_BATT_PAD_X, HOME_HV_BATT_PAD_Y)
+      b_x = cur_right - b_w
+      b_y = safe_top + max(0.0, (safe_bottom - safe_top - b_h) / 2)
+      self._draw_badge(
+        b_text,
+        b_color,
+        HOME_HV_BATT_FONT_SIZE,
+        HOME_BADGE_BG_COLOR,
+        b_x,
+        b_y,
+        HOME_HV_BATT_PAD_X,
+        HOME_HV_BATT_PAD_Y,
+      )
+      cur_right = b_x - HOME_BADGE_GAP_X
+
+    c_w, c_h = self._measure_badge(c_text, HOME_COOLANT_FONT_SIZE, HOME_COOLANT_PAD_X, HOME_COOLANT_PAD_Y)
+    c_x = cur_right - c_w
     c_y = safe_top + max(0.0, (safe_bottom - safe_top - c_h) / 2)
     self._draw_badge(
       c_text,
@@ -264,9 +371,10 @@ class MyHud:
   def render_onroad(self, rect: rl.Rectangle) -> float:
     self.update()
     c_text, c_color = self._format_coolant()
+    b_text, b_color = self._format_hv_batt()
     v_text, v_color = self._format_voltage()
 
-    # 上段: 水温（大）
+    # 上段: エンジン水温（大）
     c_w, _ = self._measure_badge(c_text, ONROAD_COOLANT_FONT_SIZE, ONROAD_COOLANT_PAD_X, ONROAD_COOLANT_PAD_Y)
     c_x = rect.x + rect.width - c_w - ONROAD_MARGIN_X
     c_y = rect.y + ONROAD_TOP_MARGIN_Y
@@ -283,11 +391,62 @@ class MyHud:
       text_offset_y=ONROAD_COOLANT_TEXT_OFFSET_Y,
     )
 
-    # 下段: 12V電圧（小）
-    v_w, _ = self._measure_badge(v_text, ONROAD_VOLTAGE_FONT_SIZE, ONROAD_VOLTAGE_PAD_X, ONROAD_VOLTAGE_PAD_Y)
+    sub_y = c_y + c_h + ONROAD_BADGE_GAP_Y
+    b_w, b_h = self._measure_badge(b_text, ONROAD_HV_BATT_FONT_SIZE, ONROAD_HV_BATT_PAD_X, ONROAD_HV_BATT_PAD_Y)
+    v_w, v_h = self._measure_badge(v_text, ONROAD_VOLTAGE_FONT_SIZE, ONROAD_VOLTAGE_PAD_X, ONROAD_VOLTAGE_PAD_Y)
+
+    if ONROAD_SUB_LAYOUT == "row":
+      # 下段横並び: 右＝HVバッテリー温度（水温の真下）、左＝12V電圧（小・縦中央揃え）
+      b_x = rect.x + rect.width - b_w - ONROAD_MARGIN_X
+      b_y = sub_y
+      self._draw_badge(
+        b_text,
+        b_color,
+        ONROAD_HV_BATT_FONT_SIZE,
+        ONROAD_HV_BATT_BG_COLOR,
+        b_x,
+        b_y,
+        ONROAD_HV_BATT_PAD_X,
+        ONROAD_HV_BATT_PAD_Y,
+        roundness=0.4,
+        text_offset_y=ONROAD_HV_BATT_TEXT_OFFSET_Y,
+      )
+
+      v_x = b_x - ONROAD_SUB_GAP_X - v_w
+      v_y = b_y + (b_h - v_h) / 2
+      self._draw_badge(
+        v_text,
+        v_color,
+        ONROAD_VOLTAGE_FONT_SIZE,
+        ONROAD_VOLTAGE_BG_COLOR,
+        v_x,
+        v_y,
+        ONROAD_VOLTAGE_PAD_X,
+        ONROAD_VOLTAGE_PAD_Y,
+        roundness=0.4,
+        text_offset_y=ONROAD_VOLTAGE_TEXT_OFFSET_Y,
+      )
+      return max(b_y + b_h, v_y + v_h)
+
+    # 縦3段スタック: 中段＝HVバッテリー温度、下段＝12V電圧（小）
+    b_x = rect.x + rect.width - b_w - ONROAD_MARGIN_X
+    b_y = sub_y
+    self._draw_badge(
+      b_text,
+      b_color,
+      ONROAD_HV_BATT_FONT_SIZE,
+      ONROAD_HV_BATT_BG_COLOR,
+      b_x,
+      b_y,
+      ONROAD_HV_BATT_PAD_X,
+      ONROAD_HV_BATT_PAD_Y,
+      roundness=0.4,
+      text_offset_y=ONROAD_HV_BATT_TEXT_OFFSET_Y,
+    )
+
     v_x = rect.x + rect.width - v_w - ONROAD_MARGIN_X
-    v_y = c_y + c_h + ONROAD_BADGE_GAP_Y
-    _, v_h = self._draw_badge(
+    v_y = b_y + b_h + ONROAD_BADGE_GAP_Y
+    self._draw_badge(
       v_text,
       v_color,
       ONROAD_VOLTAGE_FONT_SIZE,
