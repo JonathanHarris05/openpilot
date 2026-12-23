@@ -16,6 +16,12 @@ from openpilot.system.ui.lib.text_measure import measure_text_cached
 AlertSize = log.SelfdriveState.AlertSize
 
 # ==============================================================================
+# CAN 裏スレッドのポーリング設定
+# ==============================================================================
+# 0x1C4 (約42Hz) を取りこぼさず低遅延で拾うための待機時間 (秒)
+CAN_WORKER_SLEEP_SEC = 0.02  # 50Hz ポーリング（CPU負荷はほぼ誤差）
+
+# ==============================================================================
 # アラート（レーンチェンジ・警告メッセージ）表示中のふるまい設定
 # ==============================================================================
 # "hide": メッセージ表示中は隠す（おすすめ）
@@ -73,8 +79,22 @@ HV_BATT_CHECK_CHECKSUM = True
 HV_BATT_MIN_VALID_C = -40
 HV_BATT_MAX_VALID_C = 100
 HV_BATT_STALE_SEC = 5.0
-HV_BATT_PREFIX = "HV "       # もっと短くするなら "B " に変更
-HV_BATT_UNIT = "°C"
+HV_BATT_UNIT = "°"          # さらにスリムにするなら "°" に変更（約20px短縮）
+
+# ホーム画面用のプレフィックス（従来どおり維持）
+HOME_HV_BATT_PREFIX = "HV "
+
+# 走行中HUD用のラベル形式（ここで一発切替できる！）:
+# "icon"   : 自作の縦型電池アイコン（最小幅＆文字化けゼロ・おすすめ！）
+# "mini"   : 小さくて少し薄い "HV" を数字の左に添える
+# "prefix" : 通常の文字列プレフィックス（下の ONROAD_HV_BATT_PREFIX を使用）
+# "none"   : ラベルなし（数字と単位だけ）
+ONROAD_HV_BATT_LABEL_MODE = "icon"
+ONROAD_HV_BATT_PREFIX = "B "     # "prefix" モード時の文字
+ONROAD_HV_MINI_TEXT = "HV"       # "mini" モード時の文字
+ONROAD_HV_MINI_FONT_SIZE = 16    # "mini" モード時の文字サイズ
+ONROAD_HV_MINI_ALPHA = 0.80      # "mini" モード時の濃さ（少し落として数字を主役に）
+ONROAD_HV_LABEL_GAP_X = 5        # アイコン／ミニHV と温度数字の隙間 (px)
 
 HV_BATT_VERY_COLD_MAX = 5    # 5℃未満: 青
 HV_BATT_COLD_MAX = 15        # 5〜14℃: シアン
@@ -92,20 +112,21 @@ HV_BATT_COLOR_NA = rl.Color(170, 170, 170, 200)
 # エンジン回転数表示の設定（Bus 0 / 0x1C4 ENG1F07 byte[0:2]）
 # ==============================================================================
 RPM_CAN_BUS = 0
-RPM_CAN_ID = 0x1C4           # 10進数 452 (8バイト, 約42Hz)
+RPM_CAN_ID = 0x1C4           # 10進数 452 (8バイト, 約42.2Hz)
 RPM_SCALE = 0.78125          # toyota_2017_ref_pt.dbc の NE1 係数 (実車HAとズレていたら 0.8 や 1.0 に調整)
 RPM_CHECK_CHECKSUM = True
 RPM_STALE_SEC = 2.0
-RPM_EV_THRESHOLD = 100       # これ未満ならエンジン停止とみなして "EV" 表示
-RPM_ROUND_STEP = 10          # チカチカ防止の丸め単位 (デカ文字でチラつくなら 50 がおすすめ)
-RPM_DISPLAY_INTERVAL_SEC = 0.15  # エンジン稼働中の表示更新間隔(秒) ※EV⇔稼働切替は即反映
-RPM_UNIT = ""                # 数字だけでスッキリ表示（単位を付けるなら "r" や "rpm"）
+RPM_EV_THRESHOLD = 10       # これ未満ならエンジン停止とみなして "EV" 表示
+RPM_ROUND_STEP = 1           # 1rpm単位まで表示
+RPM_DISPLAY_INTERVAL_SEC = 0.08  # 約12.5Hz（キビキビ: 0.05 / 生レート直結: 0.0）
+RPM_FIXED_WIDTH = True       # 稼働中は4桁幅でバッジ幅を固定し横ブレ防止
+RPM_UNIT = ""
 RPM_MAX_VALID = 8000
 
 # 2ZR-FXE の高効率ゾーンに合わせた色分け
 RPM_EFFICIENT_LOW = 1500     # 1500〜2800rpm: 緑（BSFC高効率ゾーン）
 RPM_EFFICIENT_HIGH = 2800
-RPM_WARN_HIGH = 3800         # 2801〜3800rpm: 黄、3801rpm以上: 赤
+RPM_WARN_HIGH = 4000         # 2801〜3800rpm: 黄、3801rpm以上: 赤
 
 RPM_COLOR_EV = rl.Color(90, 200, 255, 230)            # EV走行（停止中）: シアン
 RPM_COLOR_LOW = rl.Color(255, 255, 255, 240)          # 暖機・低回転: 白
@@ -162,7 +183,7 @@ ONROAD_LEAD_POS = "next_to_hv"
 
 ONROAD_COOLANT_FONT_SIZE = 58    # エンジン水温（主役・大）
 ONROAD_RPM_FONT_SIZE = 54        # エンジン回転数（水温とほぼ同じ大サイズ・4桁幅補正）
-ONROAD_HV_BATT_FONT_SIZE = 26    # HVバッテリー温度（回転数の下に配置）
+ONROAD_HV_BATT_FONT_SIZE = 36    # 26 → 36 に拡大（さらに大きくするなら 38〜40）
 ONROAD_LEAD_FONT_SIZE = 22       # 車間距離 (28m 1.4s)
 
 ONROAD_MARGIN_X = 10
@@ -175,7 +196,7 @@ ONROAD_COOLANT_PAD_X = 12
 ONROAD_COOLANT_PAD_Y = 2
 ONROAD_RPM_PAD_X = 11
 ONROAD_RPM_PAD_Y = 2
-ONROAD_HV_BATT_PAD_X = 9
+ONROAD_HV_BATT_PAD_X = 10
 ONROAD_HV_BATT_PAD_Y = 2
 ONROAD_LEAD_PAD_X = 8
 ONROAD_LEAD_PAD_Y = 2
@@ -310,7 +331,7 @@ class MyHud:
         sock = None
         time.sleep(0.5)
         continue
-      time.sleep(0.05)
+      time.sleep(CAN_WORKER_SLEEP_SEC)
 
   def _read_voltage_v(self) -> float | None:
     sm = self._get_sm_for("peripheralState")
@@ -343,12 +364,12 @@ class MyHud:
 
     latest = sample[0]
     prev = self._rpm_display_val
-    # EV⇔エンジン始動/停止の切り替わりは遅延ゼロで即反映、稼働中のみ間引いてチカチカ防止
+    # EV⇔エンジン始動/停止の切り替わりは遅延ゼロで即反映、稼働中のみ間隔制御
     state_changed = (
       prev is None
       or (prev < RPM_EV_THRESHOLD) != (latest < RPM_EV_THRESHOLD)
     )
-    if state_changed or (now - self._rpm_display_ts) >= RPM_DISPLAY_INTERVAL_SEC:
+    if state_changed or RPM_DISPLAY_INTERVAL_SEC <= 0.0 or (now - self._rpm_display_ts) >= RPM_DISPLAY_INTERVAL_SEC:
       self._rpm_display_val = latest
       self._rpm_display_ts = now
     return self._rpm_display_val
@@ -419,12 +440,12 @@ class MyHud:
       color = COOLANT_COLOR_CRIT
     return text, color
 
-  def _format_hv_batt(self) -> tuple[str, rl.Color]:
+  def _format_hv_batt_value(self) -> tuple[str, rl.Color]:
     if self._hv_batt_c is None:
-      return f"{HV_BATT_PREFIX}--{HV_BATT_UNIT}", HV_BATT_COLOR_NA
+      return f"--{HV_BATT_UNIT}", HV_BATT_COLOR_NA
 
     display_c = round(self._hv_batt_c)
-    text = f"{HV_BATT_PREFIX}{display_c}{HV_BATT_UNIT}"
+    text = f"{display_c}{HV_BATT_UNIT}"
     if display_c < HV_BATT_VERY_COLD_MAX:
       color = HV_BATT_COLOR_VERY_COLD
     elif display_c < HV_BATT_COLD_MAX:
@@ -437,6 +458,10 @@ class MyHud:
       color = HV_BATT_COLOR_CRIT
     return text, color
 
+  def _format_hv_batt_home(self) -> tuple[str, rl.Color]:
+    val_text, color = self._format_hv_batt_value()
+    return f"{HOME_HV_BATT_PREFIX}{val_text}", color
+
   def _format_rpm(self) -> tuple[str, rl.Color]:
     if self._rpm is None:
       return "---", RPM_COLOR_NA
@@ -444,7 +469,7 @@ class MyHud:
       return "EV", RPM_COLOR_EV
 
     step = max(1, RPM_ROUND_STEP)
-    display_rpm = int(round(self._rpm / step) * step)
+    display_rpm = int(round(self._rpm / step) * step) if step > 1 else round(self._rpm)
     text = f"{display_rpm}{RPM_UNIT}"
     if display_rpm > RPM_WARN_HIGH:
       color = RPM_COLOR_CRIT
@@ -484,10 +509,17 @@ class MyHud:
       color = LEAD_COLOR_OK
     return text, color
 
-  def _measure_badge(self, text: str, font_size: int, pad_x: int, pad_y: int) -> tuple[float, float]:
+  def _measure_badge(
+    self,
+    text: str,
+    font_size: int,
+    pad_x: int,
+    pad_y: int,
+    min_width: float = 0.0,
+  ) -> tuple[float, float]:
     font = self._get_font()
     text_size = measure_text_cached(font, text, font_size)
-    return text_size.x + pad_x * 2, text_size.y + pad_y * 2
+    return max(text_size.x + pad_x * 2, min_width), text_size.y + pad_y * 2
 
   def _draw_badge(
     self,
@@ -501,29 +533,179 @@ class MyHud:
     pad_y: int,
     roundness: float = 0.4,
     text_offset_y: float = 0.0,
+    min_width: float = 0.0,
+    align: str = "left",
   ) -> tuple[float, float]:
     font = self._get_font()
     text_size = measure_text_cached(font, text, font_size)
-    pill_w = text_size.x + pad_x * 2
+    pill_w = max(text_size.x + pad_x * 2, min_width)
     pill_h = text_size.y + pad_y * 2
 
     if bg_color.a > 0:
       pill_rect = rl.Rectangle(x, y, pill_w, pill_h)
       rl.draw_rectangle_rounded(pill_rect, roundness, 8, bg_color)
+
+    if align == "right":
+      text_x = x + pill_w - pad_x - text_size.x
+    elif align == "center":
+      text_x = x + (pill_w - text_size.x) / 2
+    else:
+      text_x = x + pad_x
+
     rl.draw_text_ex(
       font,
       text,
-      rl.Vector2(x + pad_x, y + pad_y + text_offset_y),
+      rl.Vector2(text_x, y + pad_y + text_offset_y),
       font_size,
       0,
       color,
     )
     return pill_w, pill_h
 
+  def _draw_battery_icon(
+    self,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    color: rl.Color,
+    bg_color: rl.Color,
+    alert_alpha: float,
+  ) -> None:
+    # SOC残量と誤認しないよう、シンプルな中抜きの縦型バッテリー枠のみを描く
+    # draw_rectangle_rounded のみ使用し、raylib_nb のバージョン差異を回避する
+    cap_h = max(2.0, round(h * 0.13))
+    cap_w = max(4.0, round(w * 0.50))
+    cap_x = x + (w - cap_w) / 2
+    rl.draw_rectangle_rounded(rl.Rectangle(cap_x, y, cap_w, cap_h + 1.0), 0.35, 4, color)
+
+    body_y = y + cap_h
+    body_h = h - cap_h
+    rl.draw_rectangle_rounded(rl.Rectangle(x, body_y, w, body_h), 0.25, 4, color)
+
+    stroke = max(2.0, round(w * 0.16))
+    inner_w = w - stroke * 2
+    inner_h = body_h - stroke * 2
+    if inner_w > 1.0 and inner_h > 1.0:
+      if bg_color.a > 0:
+        inner_color = rl.Color(bg_color.r, bg_color.g, bg_color.b, int(min(255, max(200, bg_color.a)) * alert_alpha))
+      else:
+        inner_color = rl.Color(0, 0, 0, int(190 * alert_alpha))
+      rl.draw_rectangle_rounded(
+        rl.Rectangle(x + stroke, body_y + stroke, inner_w, inner_h),
+        0.15,
+        4,
+        inner_color,
+      )
+
+  def _layout_hv_onroad(self, val_text: str) -> dict:
+    font = self._get_font()
+    mode = ONROAD_HV_BATT_LABEL_MODE
+
+    if mode == "prefix":
+      full_text = f"{ONROAD_HV_BATT_PREFIX}{val_text}"
+      full_size = measure_text_cached(font, full_text, ONROAD_HV_BATT_FONT_SIZE)
+      return {
+        "mode": "prefix",
+        "text": full_text,
+        "w": full_size.x + ONROAD_HV_BATT_PAD_X * 2,
+        "h": full_size.y + ONROAD_HV_BATT_PAD_Y * 2,
+      }
+
+    val_size = measure_text_cached(font, val_text, ONROAD_HV_BATT_FONT_SIZE)
+    if mode == "icon":
+      icon_h = max(16.0, round(val_size.y * 0.68))
+      icon_w = max(10.0, round(icon_h * 0.60))
+      label_w = icon_w + ONROAD_HV_LABEL_GAP_X
+      content_h = max(val_size.y, icon_h)
+      return {
+        "mode": "icon",
+        "val_text": val_text,
+        "val_size": val_size,
+        "icon_w": icon_w,
+        "icon_h": icon_h,
+        "label_w": label_w,
+        "content_h": content_h,
+        "w": label_w + val_size.x + ONROAD_HV_BATT_PAD_X * 2,
+        "h": content_h + ONROAD_HV_BATT_PAD_Y * 2,
+      }
+
+    if mode == "mini":
+      mini_size = measure_text_cached(font, ONROAD_HV_MINI_TEXT, ONROAD_HV_MINI_FONT_SIZE)
+      label_w = mini_size.x + ONROAD_HV_LABEL_GAP_X
+      content_h = max(val_size.y, mini_size.y)
+      return {
+        "mode": "mini",
+        "val_text": val_text,
+        "val_size": val_size,
+        "mini_size": mini_size,
+        "label_w": label_w,
+        "content_h": content_h,
+        "w": label_w + val_size.x + ONROAD_HV_BATT_PAD_X * 2,
+        "h": content_h + ONROAD_HV_BATT_PAD_Y * 2,
+      }
+
+    # "none": 数字と単位のみ
+    return {
+      "mode": "none",
+      "text": val_text,
+      "w": val_size.x + ONROAD_HV_BATT_PAD_X * 2,
+      "h": val_size.y + ONROAD_HV_BATT_PAD_Y * 2,
+    }
+
+  def _draw_hv_onroad(
+    self,
+    layout: dict,
+    color: rl.Color,
+    bg_color: rl.Color,
+    x: float,
+    y: float,
+    alert_alpha: float,
+  ) -> None:
+    mode = layout["mode"]
+    if mode in ("prefix", "none"):
+      self._draw_badge(
+        layout["text"],
+        color,
+        ONROAD_HV_BATT_FONT_SIZE,
+        bg_color,
+        x,
+        y,
+        ONROAD_HV_BATT_PAD_X,
+        ONROAD_HV_BATT_PAD_Y,
+        roundness=0.4,
+        text_offset_y=ONROAD_HV_BATT_TEXT_OFFSET_Y,
+      )
+      return
+
+    font = self._get_font()
+    pill_w = layout["w"]
+    pill_h = layout["h"]
+    content_h = layout["content_h"]
+    val_size = layout["val_size"]
+
+    if bg_color.a > 0:
+      rl.draw_rectangle_rounded(rl.Rectangle(x, y, pill_w, pill_h), 0.4, 8, bg_color)
+
+    if mode == "icon":
+      ix = x + ONROAD_HV_BATT_PAD_X
+      iy = y + ONROAD_HV_BATT_PAD_Y + (content_h - layout["icon_h"]) / 2
+      self._draw_battery_icon(ix, iy, layout["icon_w"], layout["icon_h"], color, bg_color, alert_alpha)
+    elif mode == "mini":
+      mini_size = layout["mini_size"]
+      mx = x + ONROAD_HV_BATT_PAD_X
+      my = y + ONROAD_HV_BATT_PAD_Y + (content_h - mini_size.y) / 2
+      mini_color = self._scale_alpha(color, ONROAD_HV_MINI_ALPHA)
+      rl.draw_text_ex(font, ONROAD_HV_MINI_TEXT, rl.Vector2(mx, my), ONROAD_HV_MINI_FONT_SIZE, 0, mini_color)
+
+    vx = x + ONROAD_HV_BATT_PAD_X + layout["label_w"]
+    vy = y + ONROAD_HV_BATT_PAD_Y + (content_h - val_size.y) / 2 + ONROAD_HV_BATT_TEXT_OFFSET_Y
+    rl.draw_text_ex(font, layout["val_text"], rl.Vector2(vx, vy), ONROAD_HV_BATT_FONT_SIZE, 0, color)
+
   def render_home(self, home_layout) -> None:
     self.update()
     v_text, v_color = self._format_voltage()
-    b_text, b_color = self._format_hv_batt()
+    b_text, b_color = self._format_hv_batt_home()
     c_text, c_color = self._format_coolant()
 
     rect = home_layout.rect
@@ -595,7 +777,7 @@ class MyHud:
 
     c_text, c_color = self._format_coolant()
     r_text, r_color = self._format_rpm()
-    b_text, b_color = self._format_hv_batt()
+    b_val_text, b_color = self._format_hv_batt_value()
     l_text, l_color = self._format_lead()
 
     c_color = self._scale_alpha(c_color, alpha)
@@ -627,7 +809,20 @@ class MyHud:
       text_offset_y=ONROAD_COOLANT_TEXT_OFFSET_Y,
     )
 
-    r_w, r_h = self._measure_badge(r_text, ONROAD_RPM_FONT_SIZE, ONROAD_RPM_PAD_X, ONROAD_RPM_PAD_Y)
+    # エンジン稼働中（数字表示時）のみ4桁固定幅にして横ブレを防止
+    r_is_numeric = r_text not in ("EV", "---")
+    r_min_w = 0.0
+    if RPM_FIXED_WIDTH and r_is_numeric:
+      r_min_w, _ = self._measure_badge(f"8888{RPM_UNIT}", ONROAD_RPM_FONT_SIZE, ONROAD_RPM_PAD_X, ONROAD_RPM_PAD_Y)
+    r_align = "right" if r_min_w > 0.0 else "left"
+
+    r_w, r_h = self._measure_badge(
+      r_text,
+      ONROAD_RPM_FONT_SIZE,
+      ONROAD_RPM_PAD_X,
+      ONROAD_RPM_PAD_Y,
+      min_width=r_min_w,
+    )
 
     if ONROAD_LAYOUT == "top_pair":
       # 上段左: エンジン回転数（水温とほぼ同じ大サイズで横並び・縦中央揃え）
@@ -644,6 +839,8 @@ class MyHud:
         ONROAD_RPM_PAD_Y,
         roundness=0.35,
         text_offset_y=ONROAD_RPM_TEXT_OFFSET_Y,
+        min_width=r_min_w,
+        align=r_align,
       )
       hv_y = max(c_y + c_h, r_y + r_h) + ONROAD_BADGE_GAP_Y
     else:
@@ -661,24 +858,16 @@ class MyHud:
         ONROAD_RPM_PAD_Y,
         roundness=0.35,
         text_offset_y=ONROAD_RPM_TEXT_OFFSET_Y,
+        min_width=r_min_w,
+        align=r_align,
       )
       hv_y = r_y + r_h + ONROAD_BADGE_GAP_Y
 
-    # さらにその下: HVバッテリー温度
-    b_w, b_h = self._measure_badge(b_text, ONROAD_HV_BATT_FONT_SIZE, ONROAD_HV_BATT_PAD_X, ONROAD_HV_BATT_PAD_Y)
+    # 3段目右: HVバッテリー温度（アイコン or ミニHV or プレフィックス）
+    hv_layout = self._layout_hv_onroad(b_val_text)
+    b_w, b_h = hv_layout["w"], hv_layout["h"]
     b_x = right_edge - b_w
-    self._draw_badge(
-      b_text,
-      b_color,
-      ONROAD_HV_BATT_FONT_SIZE,
-      b_bg,
-      b_x,
-      hv_y,
-      ONROAD_HV_BATT_PAD_X,
-      ONROAD_HV_BATT_PAD_Y,
-      roundness=0.4,
-      text_offset_y=ONROAD_HV_BATT_TEXT_OFFSET_Y,
-    )
+    self._draw_hv_onroad(hv_layout, b_color, b_bg, b_x, hv_y, alpha)
     bottom = hv_y + b_h
 
     # 車間距離（設定に応じて HV温度の左隣 / 右下独立 / 非表示）
