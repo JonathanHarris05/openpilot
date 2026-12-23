@@ -94,11 +94,12 @@ HV_BATT_COLOR_NA = rl.Color(170, 170, 170, 200)
 RPM_CAN_BUS = 0
 RPM_CAN_ID = 0x1C4           # 10進数 452 (8バイト, 約42Hz)
 RPM_SCALE = 0.78125          # toyota_2017_ref_pt.dbc の NE1 係数 (実車HAとズレていたら 0.8 や 1.0 に調整)
-RPM_CHECK_CHECKSUM = True    # 8バイト末尾のトヨタ標準チェックサムを検証
+RPM_CHECK_CHECKSUM = True
 RPM_STALE_SEC = 2.0
 RPM_EV_THRESHOLD = 100       # これ未満ならエンジン停止とみなして "EV" 表示
-RPM_ROUND_STEP = 10          # チカチカ防止の丸め単位 (10rpm刻み。もっと落ち着かせるなら 50)
-RPM_UNIT = ""                # 数字だけでスッキリ表示（単位を付けるなら "rpm" や "r"）
+RPM_ROUND_STEP = 10          # チカチカ防止の丸め単位 (デカ文字でチラつくなら 50 がおすすめ)
+RPM_DISPLAY_INTERVAL_SEC = 0.15  # エンジン稼働中の表示更新間隔(秒) ※EV⇔稼働切替は即反映
+RPM_UNIT = ""                # 数字だけでスッキリ表示（単位を付けるなら "r" や "rpm"）
 RPM_MAX_VALID = 8000
 
 # 2ZR-FXE の高効率ゾーンに合わせた色分け
@@ -147,32 +148,37 @@ HOME_VOLTAGE_PAD_Y = 3
 HOME_BADGE_BG_COLOR = rl.Color(36, 36, 36, 220)
 
 # ==============================================================================
-# 走行中HUD（onroad画面）のレイアウト設定（12V電圧は非表示）
+# 走行中HUD（onroad画面）のレイアウト設定
 # ==============================================================================
-# "grid"         : 右上2×2（上＝回転数＋水温大 ／ 下＝車間距離＋HV温度）縦コンパクト・おすすめ
-# "bottom_right" : 右上＝水温大＋(回転数＆HV温度) ／ 右下＝車間距離を独立表示（横幅スリム）
-# "stack"        : 右上3段（上＝水温大 ／ 中＝回転数＆HV温度 ／ 下＝車間距離）
-ONROAD_LAYOUT = "grid"
+# "vertical" : 右上縦3段（上＝水温大 → 中＝回転数大 → 下＝HV温度）横スリム・おすすめ
+# "top_pair" : 上段＝回転数大＋水温大を横並び → 下段＝HV温度（縦コンパクト）
+ONROAD_LAYOUT = "vertical"
 
-ONROAD_COOLANT_FONT_SIZE = 60    # エンジン水温（主役・大）
-ONROAD_RPM_FONT_SIZE = 28        # エンジン回転数 (EV / 1450)
-ONROAD_HV_BATT_FONT_SIZE = 26    # HVバッテリー温度
-ONROAD_LEAD_FONT_SIZE = 24       # 車間距離 (28m 1.4s)
+# 車間距離の配置場所:
+# "next_to_hv"   : HVバッテリー温度のすぐ左隣に横並び（前走車なし時は自動非表示）
+# "bottom_right" : 画面右下に独立配置（右上を機関3項目だけでスッキリさせる）
+# "hide"         : 車間距離を表示しない
+ONROAD_LEAD_POS = "next_to_hv"
 
-ONROAD_MARGIN_X = 12
-ONROAD_TOP_MARGIN_Y = 10
-ONROAD_BOTTOM_MARGIN_Y = 14      # "bottom_right" 時の画面下端からの余白
-ONROAD_BADGE_GAP_Y = 6
-ONROAD_SUB_GAP_X = 6
+ONROAD_COOLANT_FONT_SIZE = 58    # エンジン水温（主役・大）
+ONROAD_RPM_FONT_SIZE = 54        # エンジン回転数（水温とほぼ同じ大サイズ・4桁幅補正）
+ONROAD_HV_BATT_FONT_SIZE = 26    # HVバッテリー温度（回転数の下に配置）
+ONROAD_LEAD_FONT_SIZE = 22       # 車間距離 (28m 1.4s)
 
-ONROAD_COOLANT_PAD_X = 13
-ONROAD_COOLANT_PAD_Y = 3
-ONROAD_RPM_PAD_X = 9
-ONROAD_RPM_PAD_Y = 3
+ONROAD_MARGIN_X = 10
+ONROAD_TOP_MARGIN_Y = 8
+ONROAD_BOTTOM_MARGIN_Y = 10      # "bottom_right" 時の画面下端からの余白
+ONROAD_BADGE_GAP_Y = 5           # 上下のバッジ間隔 (px)
+ONROAD_SUB_GAP_X = 6             # 横並び時の間隔 (px)
+
+ONROAD_COOLANT_PAD_X = 12
+ONROAD_COOLANT_PAD_Y = 2
+ONROAD_RPM_PAD_X = 11
+ONROAD_RPM_PAD_Y = 2
 ONROAD_HV_BATT_PAD_X = 9
-ONROAD_HV_BATT_PAD_Y = 3
-ONROAD_LEAD_PAD_X = 9
-ONROAD_LEAD_PAD_Y = 3
+ONROAD_HV_BATT_PAD_Y = 2
+ONROAD_LEAD_PAD_X = 8
+ONROAD_LEAD_PAD_Y = 2
 
 ONROAD_COOLANT_TEXT_OFFSET_Y = 0
 ONROAD_RPM_TEXT_OFFSET_Y = 0
@@ -201,6 +207,8 @@ class MyHud:
 
     self._rpm: float | None = None
     self._rpm_sample: tuple[float, float] | None = None
+    self._rpm_display_val: float | None = None
+    self._rpm_display_ts: float = 0.0
 
     self._lead_d_rel: float | None = None
     self._lead_v_rel: float | None = None
@@ -327,12 +335,27 @@ class MyHud:
 
   def _read_rpm(self) -> float | None:
     self._start_can_worker()
+    now = time.monotonic()
     sample = self._rpm_sample
-    if sample is not None and (time.monotonic() - sample[1]) <= RPM_STALE_SEC:
-      return sample[0]
-    return None
+    if sample is None or (now - sample[1]) > RPM_STALE_SEC:
+      self._rpm_display_val = None
+      return None
+
+    latest = sample[0]
+    prev = self._rpm_display_val
+    # EV⇔エンジン始動/停止の切り替わりは遅延ゼロで即反映、稼働中のみ間引いてチカチカ防止
+    state_changed = (
+      prev is None
+      or (prev < RPM_EV_THRESHOLD) != (latest < RPM_EV_THRESHOLD)
+    )
+    if state_changed or (now - self._rpm_display_ts) >= RPM_DISPLAY_INTERVAL_SEC:
+      self._rpm_display_val = latest
+      self._rpm_display_ts = now
+    return self._rpm_display_val
 
   def _read_lead(self) -> tuple[float | None, float | None, float | None]:
+    if ONROAD_LEAD_POS == "hide":
+      return None, None, None
     sm_radar = self._get_sm_for("radarState")
     if sm_radar is None or not sm_radar.alive.get("radarState", False):
       return None, None, None
@@ -434,6 +457,8 @@ class MyHud:
     return text, color
 
   def _format_lead(self) -> tuple[str | None, rl.Color]:
+    if ONROAD_LEAD_POS == "hide":
+      return None, LEAD_COLOR_NA
     if self._lead_d_rel is None:
       if LEAD_HIDE_WHEN_NONE:
         return None, LEAD_COLOR_NA
@@ -585,7 +610,7 @@ class MyHud:
 
     right_edge = rect.x + rect.width - ONROAD_MARGIN_X
 
-    # 上段右: エンジン水温（大）
+    # 1段目右: エンジン水温（大）
     c_w, _ = self._measure_badge(c_text, ONROAD_COOLANT_FONT_SIZE, ONROAD_COOLANT_PAD_X, ONROAD_COOLANT_PAD_Y)
     c_x = right_edge - c_w
     c_y = rect.y + ONROAD_TOP_MARGIN_Y
@@ -602,14 +627,12 @@ class MyHud:
       text_offset_y=ONROAD_COOLANT_TEXT_OFFSET_Y,
     )
 
-    sub_y = c_y + c_h + ONROAD_BADGE_GAP_Y
     r_w, r_h = self._measure_badge(r_text, ONROAD_RPM_FONT_SIZE, ONROAD_RPM_PAD_X, ONROAD_RPM_PAD_Y)
-    b_w, b_h = self._measure_badge(b_text, ONROAD_HV_BATT_FONT_SIZE, ONROAD_HV_BATT_PAD_X, ONROAD_HV_BATT_PAD_Y)
 
-    if ONROAD_LAYOUT == "grid":
-      # 上段左: エンジン回転数（水温の下端に揃えて配置）
+    if ONROAD_LAYOUT == "top_pair":
+      # 上段左: エンジン回転数（水温とほぼ同じ大サイズで横並び・縦中央揃え）
       r_x = c_x - ONROAD_SUB_GAP_X - r_w
-      r_y = c_y + c_h - r_h
+      r_y = c_y + (c_h - r_h) / 2
       self._draw_badge(
         r_text,
         r_color,
@@ -619,104 +642,70 @@ class MyHud:
         r_y,
         ONROAD_RPM_PAD_X,
         ONROAD_RPM_PAD_Y,
-        roundness=0.4,
+        roundness=0.35,
         text_offset_y=ONROAD_RPM_TEXT_OFFSET_Y,
       )
-
-      # 下段右: HVバッテリー温度
-      b_x = right_edge - b_w
-      b_y = sub_y
-      self._draw_badge(
-        b_text,
-        b_color,
-        ONROAD_HV_BATT_FONT_SIZE,
-        b_bg,
-        b_x,
-        b_y,
-        ONROAD_HV_BATT_PAD_X,
-        ONROAD_HV_BATT_PAD_Y,
-        roundness=0.4,
-        text_offset_y=ONROAD_HV_BATT_TEXT_OFFSET_Y,
+      hv_y = max(c_y + c_h, r_y + r_h) + ONROAD_BADGE_GAP_Y
+    else:
+      # "vertical" (デフォルト): 2段目にエンジン回転数（大）を右揃えで配置
+      r_x = right_edge - r_w
+      r_y = c_y + c_h + ONROAD_BADGE_GAP_Y
+      _, r_h = self._draw_badge(
+        r_text,
+        r_color,
+        ONROAD_RPM_FONT_SIZE,
+        r_bg,
+        r_x,
+        r_y,
+        ONROAD_RPM_PAD_X,
+        ONROAD_RPM_PAD_Y,
+        roundness=0.35,
+        text_offset_y=ONROAD_RPM_TEXT_OFFSET_Y,
       )
+      hv_y = r_y + r_h + ONROAD_BADGE_GAP_Y
 
-      # 下段左: 車間距離・車間時間
-      bottom = b_y + b_h
-      if l_text is not None:
-        l_w, l_h = self._measure_badge(l_text, ONROAD_LEAD_FONT_SIZE, ONROAD_LEAD_PAD_X, ONROAD_LEAD_PAD_Y)
-        l_x = b_x - ONROAD_SUB_GAP_X - l_w
-        l_y = b_y + (b_h - l_h) / 2
-        self._draw_badge(
-          l_text,
-          l_color,
-          ONROAD_LEAD_FONT_SIZE,
-          l_bg,
-          l_x,
-          l_y,
-          ONROAD_LEAD_PAD_X,
-          ONROAD_LEAD_PAD_Y,
-          roundness=0.4,
-          text_offset_y=ONROAD_LEAD_TEXT_OFFSET_Y,
-        )
-        bottom = max(bottom, l_y + l_h)
-      return bottom
-
-    # "bottom_right" と "stack" は共通で中段に [回転数] [HV温度] を横並び
+    # さらにその下: HVバッテリー温度
+    b_w, b_h = self._measure_badge(b_text, ONROAD_HV_BATT_FONT_SIZE, ONROAD_HV_BATT_PAD_X, ONROAD_HV_BATT_PAD_Y)
     b_x = right_edge - b_w
-    b_y = sub_y
     self._draw_badge(
       b_text,
       b_color,
       ONROAD_HV_BATT_FONT_SIZE,
       b_bg,
       b_x,
-      b_y,
+      hv_y,
       ONROAD_HV_BATT_PAD_X,
       ONROAD_HV_BATT_PAD_Y,
       roundness=0.4,
       text_offset_y=ONROAD_HV_BATT_TEXT_OFFSET_Y,
     )
+    bottom = hv_y + b_h
 
-    r_x = b_x - ONROAD_SUB_GAP_X - r_w
-    r_y = b_y + (b_h - r_h) / 2
-    self._draw_badge(
-      r_text,
-      r_color,
-      ONROAD_RPM_FONT_SIZE,
-      r_bg,
-      r_x,
-      r_y,
-      ONROAD_RPM_PAD_X,
-      ONROAD_RPM_PAD_Y,
-      roundness=0.4,
-      text_offset_y=ONROAD_RPM_TEXT_OFFSET_Y,
-    )
-    row2_bottom = max(b_y + b_h, r_y + r_h)
+    # 車間距離（設定に応じて HV温度の左隣 / 右下独立 / 非表示）
+    if l_text is not None:
+      l_w, l_h = self._measure_badge(l_text, ONROAD_LEAD_FONT_SIZE, ONROAD_LEAD_PAD_X, ONROAD_LEAD_PAD_Y)
+      if ONROAD_LEAD_POS == "bottom_right":
+        l_x = right_edge - l_w
+        l_y = rect.y + rect.height - l_h - ONROAD_BOTTOM_MARGIN_Y
+      else:
+        # "next_to_hv": HVバッテリー温度の左隣に縦中央揃え
+        l_x = b_x - ONROAD_SUB_GAP_X - l_w
+        l_y = hv_y + (b_h - l_h) / 2
+      self._draw_badge(
+        l_text,
+        l_color,
+        ONROAD_LEAD_FONT_SIZE,
+        l_bg,
+        l_x,
+        l_y,
+        ONROAD_LEAD_PAD_X,
+        ONROAD_LEAD_PAD_Y,
+        roundness=0.4,
+        text_offset_y=ONROAD_LEAD_TEXT_OFFSET_Y,
+      )
+      bottom = max(bottom, l_y + l_h)
 
-    if l_text is None:
-      return row2_bottom
-
-    l_w, l_h = self._measure_badge(l_text, ONROAD_LEAD_FONT_SIZE, ONROAD_LEAD_PAD_X, ONROAD_LEAD_PAD_Y)
-    l_x = right_edge - l_w
-    if ONROAD_LAYOUT == "bottom_right":
-      # 画面右下に独立配置
-      l_y = rect.y + rect.height - l_h - ONROAD_BOTTOM_MARGIN_Y
-    else:
-      # "stack": 右上の3段目
-      l_y = row2_bottom + ONROAD_BADGE_GAP_Y
-
-    self._draw_badge(
-      l_text,
-      l_color,
-      ONROAD_LEAD_FONT_SIZE,
-      l_bg,
-      l_x,
-      l_y,
-      ONROAD_LEAD_PAD_X,
-      ONROAD_LEAD_PAD_Y,
-      roundness=0.4,
-      text_offset_y=ONROAD_LEAD_TEXT_OFFSET_Y,
-    )
-    return max(row2_bottom, l_y + l_h)
+    return bottom
 
 
 my_hud = MyHud()
