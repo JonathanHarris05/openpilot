@@ -85,7 +85,7 @@ HV_BATT_UNIT = "°"          # さらにスリムにするなら "°" に変更�
 HOME_HV_BATT_PREFIX = "HV "
 
 # 走行中HUD用のラベル形式（ここで一発切替できる！）:
-# "icon"   : 自作の縦型電池アイコン（最小幅＆文字化けゼロ・おすすめ！）
+# "icon"   : 自作の横型電池アイコン（−/＋入り・文字化けゼロ・おすすめ！）
 # "mini"   : 小さくて少し薄い "HV" を数字の左に添える
 # "prefix" : 通常の文字列プレフィックス（下の ONROAD_HV_BATT_PREFIX を使用）
 # "none"   : ラベルなし（数字と単位だけ）
@@ -116,7 +116,7 @@ RPM_CAN_ID = 0x1C4           # 10進数 452 (8バイト, 約42.2Hz)
 RPM_SCALE = 0.78125          # toyota_2017_ref_pt.dbc の NE1 係数 (実車HAとズレていたら 0.8 や 1.0 に調整)
 RPM_CHECK_CHECKSUM = True
 RPM_STALE_SEC = 2.0
-RPM_EV_THRESHOLD = 10       # これ未満ならエンジン停止とみなして "EV" 表示
+RPM_EV_THRESHOLD = 10        # これ未満ならエンジン停止とみなして "EV" 表示
 RPM_ROUND_STEP = 1           # 1rpm単位まで表示
 RPM_DISPLAY_INTERVAL_SEC = 0.08  # 約12.5Hz（キビキビ: 0.05 / 生レート直結: 0.0）
 RPM_FIXED_WIDTH = True       # 稼働中は4桁幅でバッジ幅を固定し横ブレ防止
@@ -126,7 +126,7 @@ RPM_MAX_VALID = 8000
 # 2ZR-FXE の高効率ゾーンに合わせた色分け
 RPM_EFFICIENT_LOW = 1500     # 1500〜2800rpm: 緑（BSFC高効率ゾーン）
 RPM_EFFICIENT_HIGH = 2800
-RPM_WARN_HIGH = 4000         # 2801〜3800rpm: 黄、3801rpm以上: 赤
+RPM_WARN_HIGH = 4000         # 2801〜4000rpm: 黄、4001rpm以上: 赤
 
 RPM_COLOR_EV = rl.Color(90, 200, 255, 230)            # EV走行（停止中）: シアン
 RPM_COLOR_LOW = rl.Color(255, 255, 255, 240)          # 暖機・低回転: 白
@@ -569,34 +569,53 @@ class MyHud:
     w: float,
     h: float,
     color: rl.Color,
-    bg_color: rl.Color,
-    alert_alpha: float,
   ) -> None:
-    # SOC残量と誤認しないよう、シンプルな中抜きの縦型バッテリー枠のみを描く
-    # draw_rectangle_rounded のみ使用し、raylib_nb のバージョン差異を回避する
-    cap_h = max(2.0, round(h * 0.13))
-    cap_w = max(4.0, round(w * 0.50))
-    cap_x = x + (w - cap_w) / 2
-    rl.draw_rectangle_rounded(rl.Rectangle(cap_x, y, cap_w, cap_h + 1.0), 0.35, 4, color)
+    # 横型バッテリーを4辺＋右端の＋端子＋内部の「− / ＋」で直接描く（完全中抜きで0に見えない）
+    # 実機で動作確認済みの draw_rectangle_rounded のみ使用し、API差異を回避する
+    cap_w = max(4.0, round(h * 0.20))
+    cap_h = max(8.0, round(h * 0.48))
+    body_w = max(18.0, w - cap_w)
+    t = max(2.0, round(h * 0.10))
 
-    body_y = y + cap_h
-    body_h = h - cap_h
-    rl.draw_rectangle_rounded(rl.Rectangle(x, body_y, w, body_h), 0.25, 4, color)
+    # 外枠の4辺
+    rl.draw_rectangle_rounded(rl.Rectangle(x, y, body_w, t), 0.0, 4, color)
+    rl.draw_rectangle_rounded(rl.Rectangle(x, y + h - t, body_w, t), 0.0, 4, color)
+    rl.draw_rectangle_rounded(rl.Rectangle(x, y, t, h), 0.0, 4, color)
+    rl.draw_rectangle_rounded(rl.Rectangle(x + body_w - t, y, t, h), 0.0, 4, color)
 
-    stroke = max(2.0, round(w * 0.16))
-    inner_w = w - stroke * 2
-    inner_h = body_h - stroke * 2
-    if inner_w > 1.0 and inner_h > 1.0:
-      if bg_color.a > 0:
-        inner_color = rl.Color(bg_color.r, bg_color.g, bg_color.b, int(min(255, max(200, bg_color.a)) * alert_alpha))
-      else:
-        inner_color = rl.Color(0, 0, 0, int(190 * alert_alpha))
-      rl.draw_rectangle_rounded(
-        rl.Rectangle(x + stroke, body_y + stroke, inner_w, inner_h),
-        0.15,
-        4,
-        inner_color,
-      )
+    # 右端の＋端子
+    cap_y = y + (h - cap_h) / 2
+    rl.draw_rectangle_rounded(rl.Rectangle(x + body_w - 0.5, cap_y, cap_w + 0.5, cap_h), 0.35, 4, color)
+
+    # 内部の「−」と「＋」（SOC残量ゲージと誤認させず、一目で電池と分かるようにする）
+    inner_x = x + t
+    inner_w = body_w - t * 2
+    cy = y + h / 2
+    bar_len = max(5.0, round(h * 0.30))
+
+    # 左側: −
+    minus_cx = inner_x + inner_w * 0.27
+    rl.draw_rectangle_rounded(
+      rl.Rectangle(minus_cx - bar_len / 2, cy - t / 2, bar_len, t),
+      0.0,
+      4,
+      color,
+    )
+
+    # 右側: ＋
+    plus_cx = inner_x + inner_w * 0.73
+    rl.draw_rectangle_rounded(
+      rl.Rectangle(plus_cx - bar_len / 2, cy - t / 2, bar_len, t),
+      0.0,
+      4,
+      color,
+    )
+    rl.draw_rectangle_rounded(
+      rl.Rectangle(plus_cx - t / 2, cy - bar_len / 2, t, bar_len),
+      0.0,
+      4,
+      color,
+    )
 
   def _layout_hv_onroad(self, val_text: str) -> dict:
     font = self._get_font()
@@ -614,9 +633,11 @@ class MyHud:
 
     val_size = measure_text_cached(font, val_text, ONROAD_HV_BATT_FONT_SIZE)
     if mode == "icon":
-      icon_h = max(16.0, round(val_size.y * 0.68))
-      icon_w = max(10.0, round(icon_h * 0.60))
-      label_w = icon_w + ONROAD_HV_LABEL_GAP_X
+      icon_h = max(20.0, round(val_size.y * 0.56))
+      cap_w = max(4.0, round(icon_h * 0.20))
+      body_w = round(icon_h * 1.45)
+      icon_w = body_w + cap_w
+      label_w = icon_w + ONROAD_HV_LABEL_GAP_X + 1.0
       content_h = max(val_size.y, icon_h)
       return {
         "mode": "icon",
@@ -660,7 +681,6 @@ class MyHud:
     bg_color: rl.Color,
     x: float,
     y: float,
-    alert_alpha: float,
   ) -> None:
     mode = layout["mode"]
     if mode in ("prefix", "none"):
@@ -690,7 +710,7 @@ class MyHud:
     if mode == "icon":
       ix = x + ONROAD_HV_BATT_PAD_X
       iy = y + ONROAD_HV_BATT_PAD_Y + (content_h - layout["icon_h"]) / 2
-      self._draw_battery_icon(ix, iy, layout["icon_w"], layout["icon_h"], color, bg_color, alert_alpha)
+      self._draw_battery_icon(ix, iy, layout["icon_w"], layout["icon_h"], color)
     elif mode == "mini":
       mini_size = layout["mini_size"]
       mx = x + ONROAD_HV_BATT_PAD_X
@@ -867,7 +887,7 @@ class MyHud:
     hv_layout = self._layout_hv_onroad(b_val_text)
     b_w, b_h = hv_layout["w"], hv_layout["h"]
     b_x = right_edge - b_w
-    self._draw_hv_onroad(hv_layout, b_color, b_bg, b_x, hv_y, alpha)
+    self._draw_hv_onroad(hv_layout, b_color, b_bg, b_x, hv_y)
     bottom = hv_y + b_h
 
     # 車間距離（設定に応じて HV温度の左隣 / 右下独立 / 非表示）
